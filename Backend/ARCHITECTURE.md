@@ -11,10 +11,10 @@ trying to buy limited-stock items during a flash sale — without ever overselli
 Client (Browser / Mobile / Locust)
         │
         ▼
-   [ Nginx ]          ← reverse proxy, serves static files
+   [ Nginx ]          ← reverse proxy, serves static files (prod only)
         │
         ▼
-   [ Gunicorn ]       ← WSGI server, 4 worker processes
+   [ Gunicorn ]       ← WSGI server, 4 worker processes (prod only)
         │
         ▼
    [ Django + DRF ]   ← business logic, serializers, views
@@ -24,12 +24,14 @@ Client (Browser / Mobile / Locust)
    primary DB    cache + rate limiting
 ```
 
+> In local dev, Django's `runserver` is used directly (no Nginx/Gunicorn).
+
 ### What each service does
 
 | Service | Role |
 |---|---|
-| Nginx | Terminates HTTP, serves `/static/`, proxies everything else to Gunicorn |
-| Gunicorn | Runs 4 sync Django workers, handles concurrent requests |
+| Nginx | Terminates HTTP, serves `/static/`, proxies everything else to Gunicorn (prod only) |
+| Gunicorn | Runs 4 sync Django workers, handles concurrent requests (prod only) |
 | Django + DRF | Auth, inventory, orders — all business logic lives here |
 | PostgreSQL 16 | Source of truth for all data, enforces DB-level constraints |
 | Redis 7 | Caches product reads (60s TTL), stores rate-limit counters |
@@ -88,11 +90,7 @@ flash-sale-api/
 │   ├── local/Dockerfile
 │   └── prod/Dockerfile + nginx.conf
 │
-├── requirements/
-│   ├── base.txt
-│   ├── local.txt
-│   └── prod.txt
-│
+├── requirements.txt          all dependencies (core + prod + testing)
 ├── docker-compose.yml        local dev stack
 ├── docker-compose.prod.yml   production stack
 ├── .env                      environment variables
@@ -152,7 +150,7 @@ DB Constraint: stock_non_negative CHECK (stock_quantity >= 0)
 │ sale_price       │ DECIMAL(10,2)                     │
 │ start_time       │ TIMESTAMPTZ INDEX                 │
 │ end_time         │ TIMESTAMPTZ INDEX                 │
-│ max_qty_per_user │ POSITIVE INT                      │
+│ max_quantity_per_user │ POSITIVE INT                 │
 │ is_active        │ BOOLEAN                           │
 └──────────────────┴──────────────────────────────────┘
 ```
@@ -165,8 +163,8 @@ DB Constraint: stock_non_negative CHECK (stock_quantity >= 0)
 ├──────────────────┬──────────────────────────────────┤
 │ id               │ UUID (PK)                         │
 │ user_id          │ UUID (FK → users_user PROTECT)    │
-│ product_id       │ UUID (FK → inventory_product)     │
-│ flash_sale_id    │ UUID (FK → flashsale, nullable)   │
+│ product_id       │ UUID (FK → inventory_product PROTECT) │
+│ flash_sale_id    │ UUID (FK → flashsale SET_NULL, nullable) │
 │ quantity         │ POSITIVE INT                      │
 │ unit_price       │ DECIMAL(10,2)                     │
 │ total_price      │ DECIMAL(10,2)                     │
@@ -175,6 +173,7 @@ DB Constraint: stock_non_negative CHECK (stock_quantity >= 0)
 │ created_at       │ TIMESTAMPTZ                       │
 └──────────────────┴──────────────────────────────────┘
 Status choices: PENDING | CONFIRMED | FAILED | CANCELLED
+Default status: CONFIRMED
 ```
 
 ### 3.5 Entity Relationship Diagram
@@ -553,6 +552,9 @@ Controlled by `DJANGO_SETTINGS_MODULE` env var:
    localhost:8000
 ```
 
+> Local dev uses `python manage.py runserver` — no Nginx or Gunicorn.
+> Locust is available as an optional service via `--profile load-test`.
+
 ### Production (docker-compose.prod.yml)
 
 ```
@@ -576,7 +578,7 @@ Controlled by `DJANGO_SETTINGS_MODULE` env var:
 Stage 1 (builder):
   python:3.11-slim
   install build-essential + libpq-dev
-  pip install -r requirements/prod.txt
+  pip install -r requirements.txt
 
 Stage 2 (runtime):
   python:3.11-slim  ← fresh image, no build tools
@@ -647,7 +649,7 @@ docker compose run --rm web pytest --cov=apps --cov-report=term-missing
 
 ## 12. CI/CD Pipeline
 
-### ci.yml — runs on every PR and push to main
+### ci.yml — runs on push to `main` / `develop` and PRs to `main`
 
 ```
 Push / PR
@@ -657,25 +659,25 @@ GitHub Actions runner (ubuntu-latest)
    │
    ├─ Start Postgres 16 service container
    ├─ Start Redis 7 service container
-   ├─ pip install -r requirements/local.txt
+   ├─ pip install -r requirements.txt
    ├─ ruff check .          ← lint, fails fast
    ├─ manage.py migrate
    └─ pytest --tb=short -q  ← full test suite
 ```
 
-### deploy.yml — runs on merge to main
+### deploy.yml — runs on push to `main`
 
 ```
-Merge to main
+Push to main
    │
    ▼
 appleboy/ssh-action → EC2
    │
    ├─ git pull origin main
-   ├─ docker compose build --no-cache web
-   ├─ docker compose run --rm web manage.py migrate
-   ├─ docker compose up -d --remove-orphans
-   └─ curl /api/v1/health/  ← verify deploy succeeded
+   ├─ docker compose -f docker-compose.prod.yml build --no-cache web
+   ├─ docker compose -f docker-compose.prod.yml run --rm web manage.py migrate
+   ├─ docker compose -f docker-compose.prod.yml up -d --remove-orphans
+   └─ curl http://localhost/api/v1/health/  ← verify deploy succeeded
 ```
 
 ### Required GitHub Secrets

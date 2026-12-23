@@ -25,8 +25,8 @@ PRODUCTS = [
 ]
 
 USERNAMES = [
-    "alice", "bob", "charlie", "diana", "evan",
-    "fiona", "george", "hannah", "ivan", "julia",
+    "om", "bimo", "chandan", "devesh", "dheeraj",
+    "ashish", "lala", "smart", "yung", "mcstan",
 ]
 
 

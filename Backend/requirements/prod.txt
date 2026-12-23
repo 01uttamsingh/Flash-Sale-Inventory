@@ -1,3 +1,0 @@
--r base.txt
-gunicorn==22.0.0
-locust==2.29.1
