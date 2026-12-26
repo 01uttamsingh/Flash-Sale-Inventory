@@ -283,7 +283,7 @@ docker compose down
 # Stop and wipe DB volume (full reset)
 docker compose down -v
 
-#Locust Test run
+#Locust Test run the BE
 docker compose --profile load-test up locust
 ```
 
