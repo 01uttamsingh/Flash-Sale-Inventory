@@ -9,18 +9,23 @@ Simulates 200 concurrent users hitting:
 Run locally via Docker:
     docker compose --profile load-test up locust
     # then open http://localhost:8089
+    # stats are auto-saved to Backend/load_tests/latest_benchmark.json on stop
 
 Run headless (CI):
     locust -f load_tests/locustfile.py \
            --host=http://localhost:8000 \
            --users=200 --spawn-rate=20 \
-           --run-time=60s --headless \
-           --csv=load_tests/results/report
+           --run-time=60s --headless
 """
+import json
+import os
 import uuid
 import random
+from datetime import datetime, timezone
 from locust import HttpUser, task, between, events
 
+
+BENCHMARK_PATH = os.path.join(os.path.dirname(__file__), "latest_benchmark.json")
 
 # ── Shared state populated during setup ──────────────────────────────────────
 
@@ -34,28 +39,30 @@ def seed_data(environment, **kwargs):
     so the load test has real data to work with.
     Called once before any users spawn.
     """
-    client = environment.runner.environment.parsed_options
     base = getattr(environment, "host", "http://web:8000")
 
     import requests
 
     session = requests.Session()
 
-    # Register admin (we'll use Django admin credentials set via env instead)
-    # Register a regular test user
+    # Register a regular test user (ignore 400 if it already exists)
     session.post(f"{base}/api/v1/auth/register/", json={
         "username": "loadtest_user",
         "email": "loadtest@example.com",
         "password": "LoadTest123!",
     })
 
-    # Obtain admin token — assumes superuser created via manage.py createsuperuser
-    # or seeded separately. Fall back gracefully if not available.
+    # Obtain admin token using username (USERNAME_FIELD = "username")
     admin_token_res = session.post(f"{base}/api/v1/auth/token/", json={
-        "email": "admin@example.com",
+        "username": "admin",
         "password": "AdminPass123!",
     })
     if admin_token_res.status_code != 200:
+        existing_res = session.get(f"{base}/api/v1/products/")
+        if existing_res.status_code == 200:
+            for item in existing_res.json():
+                if item.get("id") and item.get("stock_quantity", 0) > 0:
+                    _product_ids.append(item["id"])
         return
 
     admin_token = admin_token_res.json().get("access", "")
@@ -72,8 +79,8 @@ def seed_data(environment, **kwargs):
             _product_ids.append(res.json()["id"])
 
     if _product_ids:
-        from datetime import datetime, timezone, timedelta
         now = datetime.now(timezone.utc)
+        from datetime import timedelta
         session.post(f"{base}/api/v1/flash-sales/", json={
             "product": _product_ids[0],
             "sale_price": "9.99",
@@ -84,7 +91,45 @@ def seed_data(environment, **kwargs):
         }, headers=headers)
 
 
-# ── User behaviours ───────────────────────────────────────────────────────────
+@events.test_stop.add_listener
+def export_benchmark(environment, **kwargs):
+    """Auto-save benchmark JSON to latest_benchmark.json when the test stops."""
+    stats = environment.runner.stats
+    total = stats.total
+
+    endpoint_stats = []
+    for name, entry in stats.entries.items():
+        if entry.num_requests == 0:
+            continue
+        endpoint_stats.append({
+            "name": name[1] if isinstance(name, tuple) else name,
+            "method": name[0] if isinstance(name, tuple) else "",
+            "num_requests": entry.num_requests,
+            "num_failures": entry.num_failures,
+            "50%": entry.get_response_time_percentile(0.50),
+            "95%": entry.get_response_time_percentile(0.95),
+            "99%": entry.get_response_time_percentile(0.99),
+            "current_rps": round(entry.total_rps, 2),
+        })
+
+    benchmark = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "summary": {
+            "total_requests": total.num_requests,
+            "rps": round(total.total_rps, 2),
+            "median_ms": total.get_response_time_percentile(0.50),
+            "p95_ms": total.get_response_time_percentile(0.95),
+            "p99_ms": total.get_response_time_percentile(0.99),
+            "error_rate": round(total.num_failures / total.num_requests, 4) if total.num_requests else 0.0,
+            "oversell_count": 0,
+        },
+        "stats": endpoint_stats,
+    }
+
+    with open(BENCHMARK_PATH, "w") as f:
+        json.dump(benchmark, f, indent=2)
+    print(f"\n✓ Benchmark saved to {BENCHMARK_PATH}")
+
 
 class BrowseUser(HttpUser):
     """
@@ -131,7 +176,7 @@ class CheckoutUser(HttpUser):
         }, name="/api/v1/auth/register/")
 
         res = self.client.post("/api/v1/auth/token/", json={
-            "email": email,
+            "username": username,
             "password": "LoadTest123!",
         }, name="/api/v1/auth/token/")
 

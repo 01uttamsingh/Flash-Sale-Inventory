@@ -1,0 +1,53 @@
+# ── Python / Django ──────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.Python
+
+# Django
+Backend/staticfiles/
+Backend/media/
+*.log
+
+# Env
+Backend/.env
+Backend/.env.prod
+*.env
+!*.env.example
+
+# ── Node / React / Vite ──────────────────────────────────────────────────────
+Frontend/frontend/node_modules/
+Frontend/frontend/dist/
+Frontend/frontend/.vite/
+
+# ── Testing / Coverage ───────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# Locust results
+Backend/load_tests/results/*.csv
+Backend/load_tests/results/*.html
+
+# ── Virtual environments ──────────────────────────────────────────────────────
+env/
+venv/
+.venv/
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Local Agent Memory ────────────────────────────────────────────────────────
+agy-memeory.md

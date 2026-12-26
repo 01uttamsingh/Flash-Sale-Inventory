@@ -33,7 +33,7 @@ def test_register_duplicate_email(api_client):
 @pytest.mark.django_db
 def test_obtain_token(api_client, user):
     res = api_client.post("/api/v1/auth/token/", {
-        "email": user.email,
+        "username": user.username,
         "password": "testpass123",
     })
     assert res.status_code == 200
@@ -44,7 +44,7 @@ def test_obtain_token(api_client, user):
 @pytest.mark.django_db
 def test_refresh_token(api_client, user):
     tokens = api_client.post("/api/v1/auth/token/", {
-        "email": user.email, "password": "testpass123",
+        "username": user.username, "password": "testpass123",
     }).data
     res = api_client.post("/api/v1/auth/token/refresh/", {"refresh": tokens["refresh"]})
     assert res.status_code == 200
@@ -229,3 +229,62 @@ def test_health_check(api_client):
     assert res.status_code == 200
     assert res.data["db"] == "ok"
     assert res.data["redis"] == "ok"
+
+
+# ── /auth/me/ ─────────────────────────────────────────────────────────────────
+
+@pytest.mark.django_db
+def test_me_requires_auth(api_client):
+    res = api_client.get("/api/v1/auth/me/")
+    assert res.status_code == 401
+
+
+@pytest.mark.django_db
+def test_me_returns_current_user(auth_client, user):
+    res = auth_client.get("/api/v1/auth/me/")
+    assert res.status_code == 200
+    assert res.data["username"] == user.username
+    assert res.data["email"] == user.email
+    assert "date_joined" in res.data
+    assert "is_staff" in res.data
+
+
+@pytest.mark.django_db
+def test_me_is_staff_flag(admin_client):
+    res = admin_client.get("/api/v1/auth/me/")
+    assert res.status_code == 200
+    assert res.data["is_staff"] is True
+
+
+# ── /benchmarks/ ──────────────────────────────────────────────────────────────
+
+@pytest.mark.django_db
+def test_benchmarks_returns_404_when_no_file(api_client, tmp_path, monkeypatch):
+    import apps.users.events as events_module
+    monkeypatch.setattr(events_module, "BENCHMARK_PATH", str(tmp_path / "missing.json"))
+    res = api_client.get("/api/v1/benchmarks/")
+    assert res.status_code == 404
+    assert res.data["code"] == "no_benchmark"
+
+
+@pytest.mark.django_db
+def test_benchmarks_returns_json_when_file_exists(api_client, tmp_path, monkeypatch):
+    import json
+    import apps.users.events as events_module
+    benchmark_file = tmp_path / "latest_benchmark.json"
+    payload = {"summary": {"rps": 100, "oversell_count": 0}}
+    benchmark_file.write_text(json.dumps(payload))
+    monkeypatch.setattr(events_module, "BENCHMARK_PATH", str(benchmark_file))
+    res = api_client.get("/api/v1/benchmarks/")
+    assert res.status_code == 200
+    assert res.data["summary"]["oversell_count"] == 0
+
+
+# ── SSE stream ────────────────────────────────────────────────────────────────
+
+@pytest.mark.django_db
+def test_sse_stream_returns_event_stream_content_type(api_client):
+    """SSE endpoint must respond with text/event-stream and not consume the stream."""
+    res = api_client.get("/api/v1/events/stream/")
+    assert res.status_code == 200
+    assert "text/event-stream" in res["Content-Type"]

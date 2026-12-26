@@ -43,4 +43,6 @@ jobs:
             sleep 5
             curl -f http://localhost/api/v1/health/ || exit 1
 
+            echo "── Note: docker-compose files are at repo root ──"
+
             echo "── Deploy complete ──"

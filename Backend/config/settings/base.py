@@ -18,6 +18,7 @@ DJANGO_APPS = [
 ]
 
 THIRD_PARTY_APPS = [
+    "corsheaders",
     "rest_framework",
     "rest_framework_simplejwt",
     "drf_spectacular",
@@ -33,6 +34,7 @@ INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -118,7 +120,12 @@ REST_FRAMEWORK = {
         "checkout": "10/minute",
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "apps.orders.throttles.custom_exception_handler",
 }
+
+# Feature-flagged Redis soft slot reservations
+ENABLE_SLOT_RESERVATIONS = config("ENABLE_SLOT_RESERVATIONS", default=False, cast=bool)
+SLOT_RESERVATION_TTL_SECONDS = config("SLOT_RESERVATION_TTL_SECONDS", default=120, cast=int)
 
 # Use Redis as the throttle cache backend
 THROTTLE_CACHE = "default"

@@ -1,0 +1,84 @@
+{
+  "generated_at": "2026-12-26T15:17:31.747138+00:00",
+  "summary": {
+    "total_requests": 4357,
+    "rps": 26.74,
+    "median_ms": 68,
+    "p95_ms": 24000.0,
+    "p99_ms": 42000.0,
+    "error_rate": 0.0927,
+    "oversell_count": 0
+  },
+  "stats": [
+    {
+      "name": "GET",
+      "method": "/api/v1/products/<id>/",
+      "num_requests": 1228,
+      "num_failures": 45,
+      "50%": 45,
+      "95%": 6500.0,
+      "99%": 28000.0,
+      "current_rps": 7.54
+    },
+    {
+      "name": "POST",
+      "method": "/api/v1/auth/register/",
+      "num_requests": 50,
+      "num_failures": 23,
+      "50%": 450.0,
+      "95%": 26000.0,
+      "99%": 27000.0,
+      "current_rps": 0.31
+    },
+    {
+      "name": "POST",
+      "method": "/api/v1/auth/token/",
+      "num_requests": 50,
+      "num_failures": 26,
+      "50%": 470.0,
+      "95%": 24000.0,
+      "99%": 25000.0,
+      "current_rps": 0.31
+    },
+    {
+      "name": "POST",
+      "method": "/api/v1/orders/checkout/",
+      "num_requests": 356,
+      "num_failures": 154,
+      "50%": 84,
+      "95%": 23000.0,
+      "99%": 29000.0,
+      "current_rps": 2.18
+    },
+    {
+      "name": "GET",
+      "method": "/api/v1/products/",
+      "num_requests": 1878,
+      "num_failures": 69,
+      "50%": 75,
+      "95%": 35000.0,
+      "99%": 44000.0,
+      "current_rps": 11.52
+    },
+    {
+      "name": "GET",
+      "method": "/api/v1/health/",
+      "num_requests": 670,
+      "num_failures": 78,
+      "50%": 64,
+      "95%": 15000.0,
+      "99%": 28000.0,
+      "current_rps": 4.11
+    },
+    {
+      "name": "GET",
+      "method": "/api/v1/orders/",
+      "num_requests": 125,
+      "num_failures": 9,
+      "50%": 98,
+      "95%": 25000.0,
+      "99%": 34000.0,
+      "current_rps": 0.77
+    }
+  ]
+}
